@@ -1,0 +1,9 @@
+path: C:/Users/RAKSHITHA/Desktop/college/qa pbl/yolo_dataset_54
+
+train: images/train
+val: images/val
+
+nc: 1
+
+names:
+  0: flask

@@ -1,0 +1,6 @@
+.venv/
+.venv-measure/
+measurement_outputs/
+__pycache__/
+.pytest_cache/
+measurement/rig_calibration.json

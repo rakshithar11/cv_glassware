@@ -1,0 +1,11 @@
+data/images/batch_02/M_CTRL_FRONT0_006_006.jpeg
+data/images/batch_02/M_CTRL_FRONT0_008_008.jpeg
+data/images/batch_02/M_CTRL_SIDE90_008_018.jpeg
+data/images/batch_02/M_DIST_CLOSE_001_023.jpeg
+data/images/batch_02/M_DIST_FAR_001_024.jpeg
+data/images/batch_02/M_DIST_MEDIUM_001_025.jpeg
+data/images/batch_02/M_ORI_TILT_012_038.jpeg
+data/images/batch_02/N_CTRL_SIDE90_001_048.jpeg
+data/images/batch_02/N_DIST_FRONT0_FAR_001_054.jpeg
+data/images/batch_02/WhatsApp Image 2026-11-21 at 11.21.22_094.jpeg
+data/images/batch_02/WhatsApp Image 2026-11-21 at 19.01.00_125.jpeg

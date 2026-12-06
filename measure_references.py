@@ -1,0 +1,140 @@
+"""Validate the measurement pipeline on every reference photograph.
+
+For each image it runs
+  * RULER calibration (absolute, when an auto-detected ruler passes QC), and
+  * DATUM calibration (relative: body / rim / neck diameter assumed nominal),
+saves the 4-panel visual + annotated image, and writes
+  measurement_outputs/measurements.csv / .xlsx   (every measurement)
+  measurement_outputs/validation_summary.md       (comparison tables)
+
+Usage:
+    .venv-measure/Scripts/python.exe measure_references.py
+"""
+
+import glob
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+
+from measurement.pipeline import measure_image, result_rows
+from measurement.spec import DIMENSIONS
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / "measurement_outputs"
+SETS = {
+    "ruler_horizontal_night": "dataset/night_with_metadata/ref_calib/*.jp*g",
+    "ruler_stand_morning": "dataset/measurement_ref/morning/stand/*.jp*g",
+    "ruler_handheld_morning": "dataset/measurement_ref/morning/handheld/*.jp*g",
+    "ruler_vertical_night": "dataset/measurement_ref/night/*.jp*g",
+    "front_morning": "dataset/morning_with_metadata/controlled/front_0/*.jp*g",
+    "side_morning": "dataset/morning_with_metadata/controlled/side_90/*.jp*g",
+    "front_night": "dataset/night_with_metadata/controlled/front_0/*.jp*g",
+    "side_night": "dataset/night_with_metadata/controlled/side_90/*.jp*g",
+    "distance": "dataset/*_with_metadata/distance/*/*.jp*g",
+    "tilted": "dataset/*_with_metadata/orientation/tilted/*.jp*g",
+}
+DATUMS = ["body_od", "rim_od", "neck_od"]
+KEYS = ["height", "rim_od", "neck_od", "body_od"]
+
+
+def main():
+    (OUT / "annotated").mkdir(parents=True, exist_ok=True)
+    (OUT / "panels").mkdir(parents=True, exist_ok=True)
+    rows, ratio_rows = [], []
+    for set_name, pat in SETS.items():
+        for f in sorted(glob.glob(str(ROOT / pat))):
+            name = Path(f).name
+            tag = f"{set_name}__{Path(f).stem}".replace(" ", "_")
+            img = cv2.imread(f)
+            if img is None:
+                continue
+            first = True
+            for mode, datum in [("ruler", None)] + [("datum", d) for d in DATUMS]:
+                res = measure_image(img, calibration=mode, datum=datum or "body_od",
+                                    annotate=(mode == "ruler") or (mode == "datum" and datum == "body_od"))
+                if not res.ok:
+                    if mode == "ruler":
+                        print(f"  {name}: ruler - {res.message}")
+                    continue
+                if first:
+                    m = {x.key: x for x in res.measurements}
+                    usable = all(m[k].reliable for k in KEYS)
+                    ratio_rows.append({"set": set_name, "image": name, **res.ratios,
+                                       "rotation_deg": res.rotation_deg,
+                                       "all_features_reliable": usable})
+                    first = False
+                label = mode if mode == "ruler" else f"datum_{datum}"
+                for r in result_rows(res, name):
+                    r.update({"set": set_name, "mode": label})
+                    if mode == "ruler" and res.calibration.ruler is not None:
+                        r["ruler_fit_resid_pct"] = round(res.calibration.ruler.fit_resid_pct, 3)
+                        r["ruler_length_mm"] = round(res.calibration.ruler.length_mm, 1)
+                    rows.append(r)
+                if res.annotated is not None:
+                    cv2.imwrite(str(OUT / "annotated" / f"{tag}__{label}.jpg"), res.annotated)
+                    cv2.imwrite(str(OUT / "panels" / f"{tag}__{label}.jpg"), res.panels)
+            print(f"done {set_name}/{name}")
+
+    df = pd.DataFrame(rows)
+    ratios = pd.DataFrame(ratio_rows)
+    df.to_csv(OUT / "measurements.csv", index=False)
+    ratios.to_csv(OUT / "shape_ratios.csv", index=False)
+    with pd.ExcelWriter(OUT / "measurements.xlsx") as xw:
+        df.to_excel(xw, sheet_name="all_measurements", index=False)
+        ratios.to_excel(xw, sheet_name="shape_ratios", index=False)
+    write_summary(df, ratios)
+
+
+def _table(df_mode, title):
+    out = [f"\n### {title}\n",
+           "| Dimension | Drawing (mm) | Measured mean (mm) | Std (mm) | n | Abs. error (mm) | Error (%) |",
+           "|---|---|---|---|---|---|---|"]
+    for k in KEYS:
+        d = df_mode[(df_mode.key == k) & (df_mode.reliable)]
+        if d.empty:
+            continue
+        nom = DIMENSIONS[k].nominal_mm
+        mu, sd = d.measured_mm.mean(), d.measured_mm.std()
+        datum = " (datum, assumed)" if (d.note.str.contains("DATUM").all()) else ""
+        out.append(f"| {DIMENSIONS[k].label}{datum} | {nom:g} | {mu:.1f} | {sd:.1f} | {len(d)} | "
+                   f"{mu - nom:+.1f} | {100 * (mu - nom) / nom:+.1f} |")
+    return out
+
+
+def write_summary(df, ratios):
+    L = ["# Validation summary (auto-generated by measure_references.py)\n"]
+    good = ratios[ratios.all_features_reliable]
+    L.append("## 1. Scale-free shape test (no calibration involved)\n")
+    L.append("Ratios of pixel lengths within one photo do not depend on scale, so they test "
+             "whether the specimen has the drawing's proportions.\n")
+    L.append("| Ratio | Drawing | Photos: mean | Std | Min | Max | n |")
+    L.append("|---|---|---|---|---|---|---|")
+    nominal = {"height/body": 140 / 85, "rim/body": 42 / 85, "neck/body": 34 / 85}
+    for k, v in nominal.items():
+        s = good[k]
+        L.append(f"| {k} | {v:.3f} | {s.mean():.3f} | {s.std():.3f} | {s.min():.3f} | {s.max():.3f} | {len(s)} |")
+    L.append("\nPer capture set (mean):\n")
+    L.append("| Set | n | height/body | rim/body | neck/body |")
+    L.append("|---|---|---|---|---|")
+    for sname, g in good.groupby("set"):
+        L.append(f"| {sname} | {len(g)} | {g['height/body'].mean():.3f} | {g['rim/body'].mean():.3f} | "
+                 f"{g['neck/body'].mean():.3f} |")
+
+    L.append("\n## 2. Absolute measurement with ruler calibration\n")
+    ru = df[df["mode"] == "ruler"]
+    L.append(f"Images with a ruler that passed QC: {ru.image.nunique()}\n")
+    L += _table(ru, "All ruler-calibrated images")
+    for sname, g in ru.groupby("set"):
+        L += _table(g, f"Ruler - {sname} ({g.image.nunique()} images)")
+
+    L.append("\n## 3. Relative measurement with drawing-datum calibration (all images)\n")
+    for d in DATUMS:
+        L += _table(df[df["mode"] == f"datum_{d}"], f"Datum = {DIMENSIONS[d].label} assumed {DIMENSIONS[d].nominal_mm:g} mm")
+    (OUT / "validation_summary.md").write_text("\n".join(L), encoding="utf-8")
+    print("\n".join(L))
+
+
+if __name__ == "__main__":
+    main()

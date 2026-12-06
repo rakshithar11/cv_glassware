@@ -1,0 +1,12 @@
+image_file,capture_category,annotation_status
+M_CTRL_FRONT0_008_008.jpeg,morning/controlled/front_0,TO_ANNOTATE
+M_DIST_FAR_001_024.jpeg,morning/distance/far,TO_ANNOTATE
+M_DIST_CLOSE_001_023.jpeg,morning/distance/close,TO_ANNOTATE
+M_DIST_MEDIUM_001_025.jpeg,morning/distance/medium,TO_ANNOTATE
+M_CTRL_FRONT0_006_006.jpeg,morning/controlled/front_0,TO_ANNOTATE
+WhatsApp Image 2026-11-21 at 11.21.22_094.jpeg,measurement_ref/morning/stand,TO_ANNOTATE
+N_CTRL_SIDE90_001_048.jpeg,night/controlled/side_90,TO_ANNOTATE
+N_DIST_FRONT0_FAR_001_054.jpeg,night/distance/far,TO_ANNOTATE
+M_CTRL_SIDE90_008_018.jpeg,morning/controlled/side_90,TO_ANNOTATE
+M_ORI_TILT_012_038.jpeg,morning/orientation/tilted,TO_ANNOTATE
+WhatsApp Image 2026-11-21 at 19.01.00_125.jpeg,measurement_ref/night,TO_ANNOTATE

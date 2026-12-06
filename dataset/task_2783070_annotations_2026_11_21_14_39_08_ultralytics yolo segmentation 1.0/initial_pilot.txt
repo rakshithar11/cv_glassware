@@ -1,0 +1,10 @@
+data/images/initial_pilot/M_CTRL_FRONT0_003.jpeg
+data/images/initial_pilot/M_CTRL_FRONT0_004.jpeg
+data/images/initial_pilot/M_DIST_CLOSE_001.jpeg
+data/images/initial_pilot/M_ORI_TILT_007.jpeg
+data/images/initial_pilot/N_CTRL_FRONT0_005.jpeg
+data/images/initial_pilot/N_CTRL_FRONT0_008.jpeg
+data/images/initial_pilot/N_DIST_FRONT0_FAR_002.jpeg
+data/images/initial_pilot/N_DIST_FRONT0_MEDIUM_003.jpeg
+data/images/initial_pilot/N_ORI_TILT_008.jpeg
+data/images/initial_pilot/WhatsApp Image 2026-11-20 at 10.53.49.jpeg

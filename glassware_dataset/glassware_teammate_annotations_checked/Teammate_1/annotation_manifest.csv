@@ -1,0 +1,12 @@
+image_file,capture_category,annotation_status
+WhatsApp Image 2026-11-21 at 19.00.56_120.jpeg,measurement_ref/night,TO_ANNOTATE
+N_ORI_TILT_003_062.jpeg,night/orientation/tilted,TO_ANNOTATE
+M_ORI_TILT_006_032.jpeg,morning/orientation/tilted,TO_ANNOTATE
+N_CTRL_FRONT0_006_045.jpeg,night/controlled/front_0,TO_ANNOTATE
+WhatsApp Image 2026-11-21 at 19.00.58_122.jpeg,measurement_ref/night,TO_ANNOTATE
+N_ORI_TILT_005_064.jpeg,night/orientation/tilted,TO_ANNOTATE
+N_DIST_FRONT0_CLOSE_001_052.jpeg,night/distance/close,TO_ANNOTATE
+WhatsApp Image 2026-11-21 at 11.13.52_106.jpeg,measurement_ref/morning/handheld,TO_ANNOTATE
+N_DIST_FRONT0_MEDIUM_001_056.jpeg,night/distance/medium,TO_ANNOTATE
+N_CAL_FRONT0_003_073.jpeg,night/ref_calib,TO_ANNOTATE
+WhatsApp Image 2026-11-21 at 11.13.31_103.jpeg,measurement_ref/morning/handheld,TO_ANNOTATE

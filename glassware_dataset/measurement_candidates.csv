@@ -1,0 +1,59 @@
+image_file,capture_category,selection_status,note
+M_CTRL_FRONT0_001_001.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_002_002.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_003_003.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_004_004.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_005_005.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_006_006.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_007_007.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_008_008.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_009_009.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_FRONT0_010_010.jpeg,morning/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_001_011.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_002_012.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_003_013.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_004_014.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_005_015.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_006_016.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_007_017.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_008_018.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_009_019.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_010_020.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_011_021.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+M_CTRL_SIDE90_012_022.jpeg,morning/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_001_040.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_002_041.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_003_042.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_004_043.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_005_044.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_006_045.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_007_046.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_FRONT0_008_047.jpeg,night/controlled/front_0,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_SIDE90_001_048.jpeg,night/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_SIDE90_002_049.jpeg,night/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_SIDE90_003_050.jpeg,night/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+N_CTRL_SIDE90_004_051.jpeg,night/controlled/side_90,CANDIDATE - manual review required,Measurement candidate only; verify pose and calibration
+WhatsApp Image 2026-11-21 at 11.20.50_083.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.20.51 (1)_084.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.20.51_085.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.20.52 (1)_086.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.20.52_087.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.20.53 (1)_088.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.20.53_089.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.20.58_090.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.21.00_091.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.21.21 (1)_092.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.21.21_093.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.21.22_094.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 11.21.23_095.jpeg,measurement_ref/morning/stand,CANDIDATE - manual review required,"Candidate: stand capture; inspect pose, visibility and scale reference"
+WhatsApp Image 2026-11-21 at 19.00.53 (1)_115.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.53 (2)_116.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.53_117.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.54 (1)_118.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.54_119.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.56_120.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.57_121.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.58_122.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.00.59_123.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.01.00 (1)_124.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
+WhatsApp Image 2026-11-21 at 19.01.00_125.jpeg,measurement_ref/night,CANDIDATE - manual review required,"Candidate: inspect pose, visibility and calibration reference"
