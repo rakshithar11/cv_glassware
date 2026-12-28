@@ -1,12 +1,21 @@
 """Flask dimension measurement app.
 
 Run:
-    .venv-measure/Scripts/python.exe -m streamlit run app.py
+    .venv-measure/bin/python -m streamlit run app.py        (macOS / Linux)
+    .venv-measure/Scripts/python.exe -m streamlit run app.py (Windows)
+
+Photos can be uploaded or captured from an Android "IP Webcam" phone camera
+(sidebar > IP camera). The camera URL defaults to the IPCAM_URL environment variable.
 """
 
 import io
 import json
+import os
+import time
 from pathlib import Path
+
+import requests
+import urllib3
 
 import cv2
 import numpy as np
@@ -17,6 +26,22 @@ from measurement.pipeline import measure_image, result_rows
 from measurement.spec import DIMENSIONS
 
 RIG_FILE = Path(__file__).resolve().parent / "measurement" / "rig_calibration.json"
+DEFAULT_IPCAM_URL = os.environ.get("IPCAM_URL", "https://172.17.7.50:8080")
+
+# IP Webcam serves HTTPS with a self-signed certificate.
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+
+def grab_ipcam_frame(base_url: str, timeout: float = 8.0) -> bytes:
+    """Fetch one full-resolution JPEG from an IP Webcam server (/shot.jpg)."""
+    url = base_url.strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        url = "http://" + url
+    r = requests.get(url + "/shot.jpg", timeout=timeout, verify=False)
+    r.raise_for_status()
+    if not r.content.startswith(b"\xff\xd8"):
+        raise ValueError(f"{url}/shot.jpg did not return a JPEG image")
+    return r.content
 
 st.set_page_config(page_title="Flask dimensional measurement", layout="wide")
 st.title("250 ml Erlenmeyer flask: dimensional measurement")
@@ -50,14 +75,40 @@ with st.sidebar:
         "**Datum** mode assumes one drawing dimension is exact. It checks *shape*, "
         "not absolute size.")
 
+    st.header("IP camera")
+    cam_url = st.text_input("IP Webcam URL", DEFAULT_IPCAM_URL,
+                            help="Address shown in the IP Webcam app, e.g. https://172.17.7.50:8080")
+    st.session_state.setdefault("captures", [])
+    c1, c2 = st.columns(2)
+    if c1.button("Capture frame", type="primary"):
+        try:
+            jpg = grab_ipcam_frame(cam_url)
+            st.session_state.captures.append((f"ipcam_{time.strftime('%Y%m%d_%H%M%S')}_{len(st.session_state.captures) + 1}.jpg", jpg))
+        except Exception as e:  # network errors, HTTP errors, non-JPEG reply
+            st.error(f"Could not get a frame from {cam_url}: {e}\n\n"
+                     "Check that IP Webcam is running ('Start server') on the phone and that "
+                     "this computer is on the same network.")
+    if c2.button("Clear captures", disabled=not st.session_state.captures):
+        st.session_state.captures = []
+    if st.session_state.captures:
+        st.caption(f"{len(st.session_state.captures)} captured frame(s) below.")
+    if st.checkbox("Show live preview"):
+        try:
+            st.image(grab_ipcam_frame(cam_url, timeout=4), caption="Live (refreshes on each rerun)",
+                     width="stretch")
+        except Exception as e:
+            st.error(f"Preview failed: {e}")
+
 files = st.file_uploader("Upload photo(s) of the flask", type=["jpg", "jpeg", "png", "bmp", "webp"],
                          accept_multiple_files=True)
 
+sources = [(up.name, up.read()) for up in files or []] + list(st.session_state.captures)
+
 all_rows = []
-for up in files or []:
-    data = np.frombuffer(up.read(), np.uint8)
+for name, raw in sources:
+    data = np.frombuffer(raw, np.uint8)
     img = cv2.imdecode(data, cv2.IMREAD_COLOR)
-    st.subheader(up.name)
+    st.subheader(name)
     if img is None:
         st.error("Could not read image.")
         continue
@@ -93,17 +144,17 @@ for up in files or []:
             st.warning(wmsg)
         ok, png = cv2.imencode(".png", res.annotated)
         st.download_button("Download annotated image", png.tobytes(),
-                           file_name=f"{Path(up.name).stem}_measured.png", mime="image/png",
-                           key=f"png_{up.name}")
+                           file_name=f"{Path(name).stem}_measured.png", mime="image/png",
+                           key=f"png_{name}")
         if c.absolute and c.mode != "fixed":
-            if st.button("Save as rig calibration", key=f"rig_{up.name}",
+            if st.button("Save as rig calibration", key=f"rig_{name}",
                          help="Store this photo's px/mm so later photos from the SAME camera "
                               "position, distance and zoom can be measured without a ruler."):
                 RIG_FILE.write_text(json.dumps({"px_per_mm": c.px_per_mm,
                                                 "ref_width": res.image_size[0],
-                                                "source": up.name}, indent=2))
+                                                "source": name}, indent=2))
                 st.success("Saved. Select 'Fixed rig' for photos taken from the same setup.")
-    all_rows += result_rows(res, up.name)
+    all_rows += result_rows(res, name)
 
 if all_rows:
     df = pd.DataFrame(all_rows)
