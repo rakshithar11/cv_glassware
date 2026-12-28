@@ -1,47 +1,32 @@
 """Flask dimension measurement app.
 
 Run:
-    .venv-measure/bin/python -m streamlit run app.py        (macOS / Linux)
-    .venv-measure/Scripts/python.exe -m streamlit run app.py (Windows)
+    .venv-measure/bin/python -m streamlit run app.py          (macOS / Linux)
+    .venv-measure/Scripts/python.exe -m streamlit run app.py  (Windows, or run_app.bat)
 
-Photos can be uploaded or captured from an Android "IP Webcam" phone camera
-(sidebar > IP camera). The camera URL defaults to the IPCAM_URL environment variable.
+The live camera address defaults to the IPCAM_URL environment variable.
 """
 
 import io
 import json
 import os
 import time
+from datetime import datetime
 from pathlib import Path
-
-import requests
-import urllib3
 
 import cv2
 import numpy as np
 import pandas as pd
 import streamlit as st
 
+from measurement.ipcam import grab_frame
 from measurement.pipeline import measure_image, result_rows
 from measurement.spec import DIMENSIONS
 
 RIG_FILE = Path(__file__).resolve().parent / "measurement" / "rig_calibration.json"
 DEFAULT_IPCAM_URL = os.environ.get("IPCAM_URL", "https://172.17.7.50:8080")
-
-# IP Webcam serves HTTPS with a self-signed certificate.
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
-
-def grab_ipcam_frame(base_url: str, timeout: float = 8.0) -> bytes:
-    """Fetch one full-resolution JPEG from an IP Webcam server (/shot.jpg)."""
-    url = base_url.strip().rstrip("/")
-    if not url.startswith(("http://", "https://")):
-        url = "http://" + url
-    r = requests.get(url + "/shot.jpg", timeout=timeout, verify=False)
-    r.raise_for_status()
-    if not r.content.startswith(b"\xff\xd8"):
-        raise ValueError(f"{url}/shot.jpg did not return a JPEG image")
-    return r.content
+ROTATIONS = {"0": None, "90 clockwise": cv2.ROTATE_90_CLOCKWISE, "180": cv2.ROTATE_180,
+             "90 counter-clockwise": cv2.ROTATE_90_COUNTERCLOCKWISE}
 
 st.set_page_config(page_title="Flask dimensional measurement", layout="wide")
 st.title("250 ml Erlenmeyer flask: dimensional measurement")
@@ -75,50 +60,36 @@ with st.sidebar:
         "**Datum** mode assumes one drawing dimension is exact. It checks *shape*, "
         "not absolute size.")
 
-    st.header("IP camera")
-    cam_url = st.text_input("IP Webcam URL", DEFAULT_IPCAM_URL,
-                            help="Address shown in the IP Webcam app, e.g. https://172.17.7.50:8080")
-    st.session_state.setdefault("captures", [])
-    c1, c2 = st.columns(2)
-    if c1.button("Capture frame", type="primary"):
-        try:
-            jpg = grab_ipcam_frame(cam_url)
-            st.session_state.captures.append((f"ipcam_{time.strftime('%Y%m%d_%H%M%S')}_{len(st.session_state.captures) + 1}.jpg", jpg))
-        except Exception as e:  # network errors, HTTP errors, non-JPEG reply
-            st.error(f"Could not get a frame from {cam_url}: {e}\n\n"
-                     "Check that IP Webcam is running ('Start server') on the phone and that "
-                     "this computer is on the same network.")
-    if c2.button("Clear captures", disabled=not st.session_state.captures):
-        st.session_state.captures = []
-    if st.session_state.captures:
-        st.caption(f"{len(st.session_state.captures)} captured frame(s) below.")
-    if st.checkbox("Show live preview"):
-        try:
-            st.image(grab_ipcam_frame(cam_url, timeout=4), caption="Live (refreshes on each rerun)",
-                     width="stretch")
-        except Exception as e:
-            st.error(f"Preview failed: {e}")
 
-files = st.file_uploader("Upload photo(s) of the flask", type=["jpg", "jpeg", "png", "bmp", "webp"],
-                         accept_multiple_files=True)
+def measure(img):
+    return measure_image(img, calibration=mode, datum=datum, aruco_mm=aruco_mm,
+                         fixed_px_per_mm=rig["px_per_mm"] if rig else None,
+                         fixed_ref_width=rig["ref_width"] if rig else None)
 
-sources = [(up.name, up.read()) for up in files or []] + list(st.session_state.captures)
 
-all_rows = []
-for name, raw in sources:
-    data = np.frombuffer(raw, np.uint8)
-    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+def measurement_table(res):
+    return pd.DataFrame([{
+        "Dimension": m.label, "Drawing (mm)": m.nominal_mm,
+        "Measured (mm)": round(m.measured_mm, 2), "Abs. error (mm)": round(m.abs_error_mm, 2),
+        "Error (%)": round(m.error_pct, 1), "Pixels": round(m.pixels, 1),
+        "px/mm used": round(m.px_per_mm, 3), "Reliable": m.reliable, "Note": m.note,
+    } for m in res.measurements])
+
+
+def show_result(img, name, key):
+    """Measure one image and render the full report. Returns export rows.
+
+    key must be unique per image: two photos can share a file name.
+    """
     st.subheader(name)
     if img is None:
         st.error("Could not read image.")
-        continue
+        return []
     with st.spinner("Measuring..."):
-        res = measure_image(img, calibration=mode, datum=datum, aruco_mm=aruco_mm,
-                            fixed_px_per_mm=rig["px_per_mm"] if rig else None,
-                            fixed_ref_width=rig["ref_width"] if rig else None)
+        res = measure(img)
     if not res.ok:
         st.error(res.message)
-        continue
+        return []
 
     c = res.calibration
     st.image(cv2.cvtColor(res.panels, cv2.COLOR_BGR2RGB), width="stretch")
@@ -130,13 +101,7 @@ for name, raw in sources:
         st.markdown(f"**Calibration:** {c.mode} ({kind})  \n{c.description}")
         st.markdown(f"Image {res.image_size[0]}x{res.image_size[1]} px, detection confidence "
                     f"{res.detection_conf:.2f}, in-plane rotation {res.rotation_deg:+.1f} deg")
-        table = pd.DataFrame([{
-            "Dimension": m.label, "Drawing (mm)": m.nominal_mm,
-            "Measured (mm)": round(m.measured_mm, 2), "Abs. error (mm)": round(m.abs_error_mm, 2),
-            "Error (%)": round(m.error_pct, 1), "Pixels": round(m.pixels, 1),
-            "px/mm used": round(m.px_per_mm, 3), "Reliable": m.reliable, "Note": m.note,
-        } for m in res.measurements])
-        st.dataframe(table, hide_index=True, width="stretch")
+        st.dataframe(measurement_table(res), hide_index=True, width="stretch")
         st.markdown("**Shape ratios (scale-free):** " + ", ".join(
             f"{k} = {v:.3f}" for k, v in res.ratios.items()) +
             "  \n(drawing: height/body 1.647, rim/body 0.494, neck/body 0.400)")
@@ -145,17 +110,108 @@ for name, raw in sources:
         ok, png = cv2.imencode(".png", res.annotated)
         st.download_button("Download annotated image", png.tobytes(),
                            file_name=f"{Path(name).stem}_measured.png", mime="image/png",
-                           key=f"png_{name}")
+                           key=f"png_{key}")
         if c.absolute and c.mode != "fixed":
-            if st.button("Save as rig calibration", key=f"rig_{name}",
-                         help="Store this photo's px/mm so later photos from the SAME camera "
+            if st.button("Save as rig calibration", key=f"rig_{key}",
+                         help="Store this image's px/mm so later images from the SAME camera "
                               "position, distance and zoom can be measured without a ruler."):
                 RIG_FILE.write_text(json.dumps({"px_per_mm": c.px_per_mm,
                                                 "ref_width": res.image_size[0],
                                                 "source": name}, indent=2))
-                st.success("Saved. Select 'Fixed rig' for photos taken from the same setup.")
-    all_rows += result_rows(res, name)
+                st.success("Saved. Select 'Fixed rig' for images taken from the same setup.")
+    return result_rows(res, name)
 
+
+all_rows = []
+tab_upload, tab_live = st.tabs(["Upload photos", "Live camera (IP Webcam)"])
+
+# ---------------------------------------------------------------- upload tab
+with tab_upload:
+    files = st.file_uploader("Upload photo(s) of the flask",
+                             type=["jpg", "jpeg", "png", "bmp", "webp"], accept_multiple_files=True)
+    for i, up in enumerate(files or []):
+        img = cv2.imdecode(np.frombuffer(up.read(), np.uint8), cv2.IMREAD_COLOR)
+        all_rows += show_result(img, up.name, f"upload_{i}")
+
+# ------------------------------------------------------------------ live tab
+with tab_live:
+    st.markdown(
+        "Install **IP Webcam** on an Android phone, tap *Start server*, and enter the address it "
+        "shows (phone and PC on the same Wi-Fi). Mount the phone on a fixed stand: with a saved "
+        "rig calibration you can then measure without a ruler in view.")
+    c1, c2, c3 = st.columns([3, 1, 1])
+    cam_url = c1.text_input("IP Webcam address", st.session_state.get("cam_url", DEFAULT_IPCAM_URL),
+                            help="e.g. http://192.168.1.5:8080. With a login: http://user:pass@192.168.1.5:8080")
+    st.session_state.cam_url = cam_url
+    rot_label = c2.selectbox("Rotate", list(ROTATIONS), help="Phones often send landscape frames.")
+    interval = c3.number_input("Refresh (s)", 0.5, 10.0, 2.0, 0.5,
+                               help="Each frame runs YOLO on the CPU; go higher if it lags.")
+    t1, t2 = st.columns(2)
+    running = t1.toggle("Start live feed", key="live_running")
+    live_measure = t2.toggle("Measure every frame", value=True,
+                             help="Off: just show the feed, and measure only when you capture.")
+
+    def get_frame():
+        frame = grab_frame(cam_url)
+        rot = ROTATIONS[rot_label]
+        return cv2.rotate(frame, rot) if rot is not None else frame
+
+    @st.fragment(run_every=interval if running else None)
+    def live_view():
+        if not st.session_state.get("live_running"):
+            st.info("Live feed is stopped. Turn on *Start live feed*, or just press *Capture & measure*.")
+            return
+        t0 = time.perf_counter()
+        try:
+            frame = get_frame()
+        except RuntimeError as e:
+            st.error(str(e))
+            return
+        st.session_state.live_frame = frame
+        if not live_measure:
+            st.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), width="stretch")
+            return
+        res = measure(frame)
+        dt = time.perf_counter() - t0
+        lc1, lc2 = st.columns([3, 2])
+        if res.ok:
+            lc1.image(cv2.cvtColor(res.annotated, cv2.COLOR_BGR2RGB), width="stretch")
+            c = res.calibration
+            lc2.markdown(f"**Calibration:** {c.mode} ({'ABSOLUTE' if c.absolute else 'RELATIVE'})  \n"
+                         f"Detection confidence {res.detection_conf:.2f} &middot; {dt:.2f} s/frame")
+            lc2.dataframe(measurement_table(res)[["Dimension", "Drawing (mm)", "Measured (mm)",
+                                                  "Abs. error (mm)", "Error (%)", "Reliable"]],
+                          hide_index=True, width="stretch")
+            for wmsg in res.warnings:
+                lc2.warning(wmsg)
+        else:
+            lc1.image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), width="stretch")
+            lc2.warning(f"{res.message} ({dt:.2f} s)")
+
+    live_view()
+
+    b1, b2 = st.columns([1, 1])
+    if b1.button("Capture & measure", type="primary",
+                 help="Freeze a frame and give it the full report, downloads and CSV/Excel export."):
+        frame = None
+        try:
+            frame = get_frame()  # fresh frame, so the capture matches what is in front of the camera now
+        except RuntimeError as e:
+            frame = st.session_state.get("live_frame")
+            if frame is None:
+                st.error(str(e))
+            else:
+                st.warning(f"{e} Using the last live frame instead.")
+        if frame is not None:
+            name = f"capture_{datetime.now():%Y%m%d_%H%M%S}.jpg"
+            st.session_state.setdefault("captures", []).append((name, frame))
+    if st.session_state.get("captures") and b2.button("Clear captures"):
+        st.session_state.captures = []
+
+    for i, (name, frame) in reversed(list(enumerate(st.session_state.get("captures", [])))):
+        all_rows += show_result(frame, name, f"capture_{i}")
+
+# -------------------------------------------------------------------- export
 if all_rows:
     df = pd.DataFrame(all_rows)
     st.subheader("Export")

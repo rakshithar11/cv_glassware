@@ -8,7 +8,9 @@ from pathlib import Path
 # 1. LOAD IMAGE
 # --------------------------------------------------
 
-image_path = Path("backlight  (1).jpeg")
+SPECIMENS = Path(__file__).resolve().parent / "old_test_specimens"
+
+image_path = SPECIMENS / "backlight  (1).jpeg"
 image = cv2.imread(str(image_path))
 
 if image is None:
@@ -259,7 +261,7 @@ print("===========================================\n")
 # 9. SAVE RESULTS
 # --------------------------------------------------
 
-output_dir = Path("profile_results")
+output_dir = SPECIMENS / "profile_results"
 
 output_dir.mkdir(
     exist_ok=True

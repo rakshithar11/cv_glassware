@@ -25,7 +25,7 @@ STAGING = ROOT / "yolo_dataset_54" / "staging"
 
 TEAM_ANNOTATIONS = (
     ROOT / "glassware_dataset" /
-    "glassware_teammate_annotation_sets_44_images"
+    "glassware_teammate_annotations_checked"
 )
 
 OUTPUT = ROOT / "yolo_dataset_54" / "combined"

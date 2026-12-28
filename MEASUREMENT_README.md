@@ -150,14 +150,26 @@ the image is downscaled. Run with `.venv-measure/Scripts/python.exe -m pytest te
 # one-time environment (the tracked .venv points at another machine's Python)
 python -m venv .venv-measure
 .venv-measure\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-.venv-measure\Scripts\python.exe -m pip install ultralytics opencv-python numpy pandas openpyxl streamlit pytest
+.venv-measure\Scripts\python.exe -m pip install -r requirements.txt
 
 # validation over every reference photo -> measurement_outputs/
 .venv-measure\Scripts\python.exe measure_references.py
 
-# upload app
+# app (upload tab + live camera tab), or just run_app.bat
 .venv-measure\Scripts\python.exe -m streamlit run app.py
 ```
+
+On macOS / Linux use `.venv-measure/bin/python` in place of `.venv-measure\Scripts\python.exe`.
+
+**Live camera tab.** Install *IP Webcam* on an Android phone, tap *Start server*, and enter
+the address it shows (e.g. `http://192.168.1.5:8080`; with a login,
+`http://user:pass@192.168.1.5:8080`). Set the `IPCAM_URL` environment variable to change the
+default address. `https://` addresses work too; the app's self-signed certificate is not verified.
+The app polls `/shot.jpg`, runs the same pipeline on
+each frame and overlays the result (about 1.6 s/frame on CPU). *Capture & measure* freezes a
+frame and gives it the full report and export, same as an uploaded photo. With the phone on a
+fixed stand, measure one frame with a ruler/marker, *Save as rig calibration*, then switch to
+*Fixed rig* to measure later frames without a ruler.
 
 Outputs per photo: `measurement_outputs/panels/*` (original | YOLO detection | contour | measured)
 and `annotated/*` (measurement lines, pixel lengths, px/mm used, mm values, drawing comparison).

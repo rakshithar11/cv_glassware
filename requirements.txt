@@ -1,0 +1,13 @@
+# Python 3.9 or newer
+numpy
+opencv-python>=4.7
+pandas
+openpyxl
+requests
+urllib3
+streamlit>=1.50
+torch
+torchvision
+ultralytics>=8.3
+matplotlib
+pytest

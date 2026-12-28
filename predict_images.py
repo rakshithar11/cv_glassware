@@ -1,19 +1,23 @@
 
+from pathlib import Path
+
 from ultralytics import YOLO
 
+ROOT = Path(__file__).resolve().parent
+
 model = YOLO(
-    "runs/segment/runs/glassware/pilot_segmentation/weights/best.pt"
+    str(ROOT / "runs" / "segment" / "runs" / "weights" / "best.pt")
 )
 
 results = model.predict(
-    source="yolo_dataset/images/val",
+    source=str(ROOT / "yolo_dataset" / "images" / "val"),
     imgsz=640,
     conf=0.60,
     max_det=1,
     device="cpu",
     save=True,
     show=False,
-    project="runs/segment",
+    project=str(ROOT / "runs" / "segment"),
     name="filtered_predictions",
     exist_ok=True
 )

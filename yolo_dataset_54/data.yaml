@@ -1,4 +1,4 @@
-path: C:/Users/RAKSHITHA/Desktop/college/qa pbl/yolo_dataset_54
+# Paths are relative to this file, so it works on any machine.
 
 train: images/train
 val: images/val

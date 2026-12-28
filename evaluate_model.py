@@ -1,19 +1,25 @@
 
+from pathlib import Path
+
 from ultralytics import YOLO
+
+ROOT = Path(__file__).resolve().parent
 
 # Load the best trained segmentation model
 model = YOLO(
-    "runs/segment/runs/glassware/pilot_segmentation/weights/best.pt"
+    str(ROOT / "runs" / "segment" / "runs" / "weights" / "best.pt")
 )
 
 # Evaluate on the validation dataset
 results = model.val(
-    data="yolo_dataset/data.yaml",
+    data=str(ROOT / "yolo_dataset" / "data.yaml"),
     split="val",
     imgsz=640,
     batch=4,
     device="cpu",
-    plots=True
+    plots=True,
+    project=str(ROOT / "runs" / "segment"),
+    name="val"
 )
 
 print("\nVALIDATION RESULTS")
