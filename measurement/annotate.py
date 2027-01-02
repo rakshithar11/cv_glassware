@@ -36,6 +36,15 @@ def annotate_result(image_bgr, res):
     if c is not None and c.marker_corners is not None:
         cv2.polylines(img, [c.marker_corners.astype(np.int32)], True, (0, 255, 255), t)
 
+    fit = c.flask_fit if c is not None else None
+    if fit is not None:
+        for x, y in c.board_corners:
+            cv2.circle(img, (int(round(x)), int(round(y))), 3 * t, (0, 255, 255), t, cv2.LINE_AA)
+        for z, d, key in ((fit.height, fit.rim_od, "height"), (fit.neck_z, fit.neck_od, "neck_od"),
+                          (fit.body_z, fit.body_od, "body_od"), (0.0, 2 * fit.r[0], "height")):
+            cv2.polylines(img, [np.round(fit.circle(z, d / 2)).astype(np.int32)], True, COLORS[key],
+                          max(1, t - 1), cv2.LINE_AA)
+
     for m in res.measurements:
         col = COLORS[m.key]
         p1, p2 = m.p1, m.p2

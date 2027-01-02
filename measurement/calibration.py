@@ -27,6 +27,8 @@ Strategies
   gradient for vertical rulers. Assumes the ruler is at the flask's depth.
 * ArucoCalibration - absolute. Square marker of known side length; the
   recommended production reference (place it at the flask's axis plane).
+* ChArUco (charuco.py) - absolute. Printed board under the flask plus a calibrated
+  camera; fits the flask in 3-D, so camera tilt and perspective are corrected.
 * FixedCalibration - absolute only for a fixed rig (same camera, distance,
   zoom). Stores s at a reference image width and rescales by width ratio.
 * DatumCalibration - relative. Assumes one drawing dimension is exactly
@@ -52,6 +54,8 @@ class Calibration:
     description: str
     ruler: Optional[RulerScale] = None
     marker_corners: Optional[np.ndarray] = None
+    flask_fit: Optional[object] = None      # charuco.FlaskFit
+    board_corners: Optional[np.ndarray] = None
     notes: list = field(default_factory=list)
 
     def scale_at(self, x: float, y: float) -> float:

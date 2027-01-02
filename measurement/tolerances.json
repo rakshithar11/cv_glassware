@@ -1,0 +1,8 @@
+{
+  "_comment": "PLACEHOLDER values: +/-1 mm each. Replace them with the real tolerances from the drawing or the applicable standard before using verdicts for acceptance.",
+  "unit": "mm",
+  "height": {"minus": 1.0, "plus": 1.0},
+  "rim_od": {"minus": 1.0, "plus": 1.0},
+  "neck_od": {"minus": 1.0, "plus": 1.0},
+  "body_od": {"minus": 1.0, "plus": 1.0}
+}

@@ -15,9 +15,11 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from measurement import charuco
 from measurement.ipcam import grab_frame
 from measurement.pipeline import measure_image, result_rows
 from measurement.spec import DIMENSIONS
+from measurement.verify import check_tolerance, judge, judge_all, load_tolerances, overall, save_tolerances
 
 RIG_FILE = Path(__file__).resolve().parent / "measurement" / "rig_calibration.json"
 ROTATIONS = {"0": None, "90 clockwise": cv2.ROTATE_90_CLOCKWISE, "180": cv2.ROTATE_180,
@@ -28,22 +30,60 @@ st.title("250 ml Erlenmeyer flask: dimensional measurement")
 st.caption("YOLO11-seg detection, sub-pixel OpenCV contour, per-image pixel-to-mm calibration, "
            "compared against the engineering drawing.")
 
+
+
+@st.cache_data
+def board_file(fmt):
+    buf = io.BytesIO()
+    charuco.write_board(buf, fmt)
+    return buf.getvalue()
+
+
 rig = json.loads(RIG_FILE.read_text()) if RIG_FILE.exists() else None
 
 with st.sidebar:
     st.header("Calibration")
     mode_label = st.radio(
         "Scale reference",
-        ["Auto (marker, then ruler, then rig, then datum)", "Ruler in photo", "ArUco marker in photo",
-         "Fixed rig (saved calibration)", "Drawing datum (relative only)"],
+        ["Auto (ChArUco board, marker, ruler, rig, then datum)", "ChArUco board (tilt-corrected 3-D)",
+         "Ruler in photo", "ArUco marker in photo", "Fixed rig (saved calibration)",
+         "Drawing datum (relative only)"],
     )
-    mode = {"Auto": "auto", "Ruler": "ruler", "ArUco": "aruco", "Fixed": "fixed",
-            "Drawing": "datum"}[mode_label.split()[0]]
+    mode = {"Auto": "auto", "ChArUco": "charuco", "Ruler": "ruler", "ArUco": "aruco",
+            "Fixed": "fixed", "Drawing": "datum"}[mode_label.split()[0]]
     aruco_mm = st.number_input("ArUco marker side (mm, DICT_4X4_50)", 5.0, 200.0, 30.0) \
         if mode in ("auto", "aruco") else None
     datum = st.selectbox("Datum dimension (used for datum mode / auto fallback)",
                          ["body_od", "rim_od", "neck_od"],
                          format_func=lambda k: f"{DIMENSIONS[k].label} = {DIMENSIONS[k].nominal_mm:g} mm")
+
+    camera, heel_ratio = None, charuco.HEEL_RATIO
+    if mode in ("auto", "charuco"):
+        with st.expander("ChArUco board and camera", expanded=mode == "charuco"):
+            st.markdown("**Printable board**")
+            d1, d2 = st.columns(2)
+            d1.download_button("PDF", board_file("PDF"), "charuco_board.pdf", "application/pdf")
+            d2.download_button("PNG", board_file("PNG"), "charuco_board.png", "image/png")
+            st.caption("Print on A4 at 100 % (not 'fit to page') and check the 100 mm line. Lay it flat and "
+                       "stand the flask on it.")
+            up_cam = st.file_uploader("Camera calibration (JSON)", type=["json"],
+                                      help="Made by: python charuco_tool.py calibrate <folder>")
+            try:
+                if up_cam is not None:
+                    camera = charuco.CameraModel.from_dict(json.loads(up_cam.getvalue().decode("utf-8")))
+                elif charuco.CAMERA_FILE.exists():
+                    camera = charuco.CameraModel.load()
+            except (charuco.CharucoError, ValueError, AttributeError) as e:
+                st.error(f"Camera calibration not usable: {e}")
+            if camera is not None:
+                st.info(f"Camera calibrated at {camera.image_size[0]}x{camera.image_size[1]} px from "
+                        f"{camera.n_views} photos, {camera.rms_px:.2f} px RMS")
+            elif mode == "charuco":
+                st.warning("No camera calibration yet. Photograph the empty board about 15 times from different "
+                           "angles, then run: python charuco_tool.py calibrate <folder>")
+            heel_ratio = st.number_input("Heel radius / body radius", 0.50, 1.00, charuco.HEEL_RATIO, 0.01,
+                                         help="The circle that touches the board is hidden behind the body. "
+                                              "Measure it on one flask if you can.")
     if rig:
         st.info(f"Saved rig: {rig['px_per_mm']:.4f} px/mm at {rig['ref_width']} px width "
                 f"(from {rig.get('source', '?')})")
@@ -51,24 +91,59 @@ with st.sidebar:
         st.warning("No rig calibration saved yet. Measure a photo with a ruler/marker, then "
                    "use 'Save as rig calibration'.")
     st.markdown(
-        "**Absolute** modes (ruler, marker, rig) give real millimetres.\n\n"
+        "**Absolute** modes (ChArUco, ruler, marker, rig) give real millimetres. Only ChArUco corrects "
+        "camera tilt, which the height needs.\n\n"
         "**Datum** mode assumes one drawing dimension is exact. It checks *shape*, "
         "not absolute size.")
+
+    st.header("Tolerances")
+    try:
+        saved_tol = load_tolerances()
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        st.error(f"tolerances.json is not usable ({e}); results stay UNVERIFIED until you enter values.")
+        saved_tol = {}
+    tol_table = st.data_editor(
+        pd.DataFrame([{"Dimension": f"{k.split('_')[0].capitalize()} {d.nominal_mm:g}",
+                       "- mm": saved_tol.get(k, (None, None))[0],
+                       "+ mm": saved_tol.get(k, (None, None))[1]} for k, d in DIMENSIONS.items()]),
+        hide_index=True, disabled=["Dimension"], key="tolerances",
+        column_config={c: st.column_config.NumberColumn(min_value=0.0, step=0.05, format="%.2f", width=60)
+                       for c in ("- mm", "+ mm")} | {"Dimension": st.column_config.TextColumn(width=90)})
+    tolerances = {}
+    for k, minus, plus in zip(DIMENSIONS, tol_table["- mm"], tol_table["+ mm"]):
+        try:
+            tolerances[k] = check_tolerance(k, minus, plus)
+        except ValueError:
+            st.warning(f"{DIMENSIONS[k].label}: no valid tolerance, verdict will be UNVERIFIED.")
+    st.caption("The values shipped with the project are placeholders (+/-1 mm), not real acceptance limits.")
+    if st.button("Save tolerances", disabled=len(tolerances) < len(DIMENSIONS)):
+        save_tolerances(tolerances)
+        st.success("Saved to measurement/tolerances.json")
 
 
 def measure(img):
     return measure_image(img, calibration=mode, datum=datum, aruco_mm=aruco_mm,
                          fixed_px_per_mm=rig["px_per_mm"] if rig else None,
-                         fixed_ref_width=rig["ref_width"] if rig else None)
+                         fixed_ref_width=rig["ref_width"] if rig else None,
+                         camera=camera, heel_ratio=heel_ratio)
 
 
 def measurement_table(res):
-    return pd.DataFrame([{
-        "Dimension": m.label, "Drawing (mm)": m.nominal_mm,
-        "Measured (mm)": round(m.measured_mm, 2), "Abs. error (mm)": round(m.abs_error_mm, 2),
-        "Error (%)": round(m.error_pct, 1), "Pixels": round(m.pixels, 1),
-        "px/mm used": round(m.px_per_mm, 3), "Reliable": m.reliable, "Note": m.note,
-    } for m in res.measurements])
+    rows = []
+    for m in res.measurements:
+        verdict, reason = judge(m, res.calibration, tolerances)
+        rows.append({
+            "Dimension": m.label, "Verdict": verdict, "Measured (mm)": round(m.measured_mm, 2),
+            "Drawing (mm)": m.nominal_mm,
+            "Abs. error (mm)": round(m.abs_error_mm, 2), "Error (%)": round(m.error_pct, 1),
+            "Pixels": round(m.pixels, 1), "px/mm used": round(m.px_per_mm, 3),
+            "Reliable": m.reliable, "Why": reason, "Note": m.note})
+    return pd.DataFrame(rows)
+
+
+def show_verdict(res, where=st):
+    v = overall(judge_all(res, tolerances).values())
+    {"PASS": where.success, "FAIL": where.error, "UNVERIFIED": where.warning}[v](f"Verdict: **{v}**")
 
 
 def show_result(img, name):
@@ -93,6 +168,7 @@ def show_result(img, name):
         st.markdown(f"**Calibration:** {c.mode} ({kind})  \n{c.description}")
         st.markdown(f"Image {res.image_size[0]}x{res.image_size[1]} px, detection confidence "
                     f"{res.detection_conf:.2f}, in-plane rotation {res.rotation_deg:+.1f} deg")
+        show_verdict(res)
         st.dataframe(measurement_table(res), hide_index=True, width="stretch")
         st.markdown("**Shape ratios (scale-free):** " + ", ".join(
             f"{k} = {v:.3f}" for k, v in res.ratios.items()) +
@@ -103,7 +179,7 @@ def show_result(img, name):
         st.download_button("Download annotated image", png.tobytes(),
                            file_name=f"{Path(name).stem}_measured.png", mime="image/png",
                            key=f"png_{name}")
-        if c.absolute and c.mode != "fixed":
+        if c.absolute and c.mode not in ("fixed", "charuco"):
             if st.button("Save as rig calibration", key=f"rig_{name}",
                          help="Store this image's px/mm so later images from the SAME camera "
                               "position, distance and zoom can be measured without a ruler."):
@@ -111,7 +187,7 @@ def show_result(img, name):
                                                 "ref_width": res.image_size[0],
                                                 "source": name}, indent=2))
                 st.success("Saved. Select 'Fixed rig' for images taken from the same setup.")
-    return result_rows(res, name)
+    return result_rows(res, name, tolerances)
 
 
 all_rows = []
@@ -171,7 +247,8 @@ with tab_live:
             c = res.calibration
             lc2.markdown(f"**Calibration:** {c.mode} ({'ABSOLUTE' if c.absolute else 'RELATIVE'})  \n"
                          f"Detection confidence {res.detection_conf:.2f} &middot; {dt:.2f} s/frame")
-            lc2.dataframe(measurement_table(res)[["Dimension", "Drawing (mm)", "Measured (mm)",
+            show_verdict(res, lc2)
+            lc2.dataframe(measurement_table(res)[["Dimension", "Verdict", "Measured (mm)", "Drawing (mm)",
                                                   "Abs. error (mm)", "Error (%)", "Reliable"]],
                           hide_index=True, width="stretch")
             for wmsg in res.warnings:
