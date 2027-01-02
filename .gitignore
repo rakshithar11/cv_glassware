@@ -4,3 +4,7 @@ measurement_outputs/
 __pycache__/
 .pytest_cache/
 measurement/rig_calibration.json
+measurement/charuco_camera.json
+charuco_board.pdf
+charuco_board.png
+calibration_photos/

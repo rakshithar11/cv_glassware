@@ -120,6 +120,154 @@ def align_flask(image_bgr, mask):
 
 
 # ----------------------------------------------------------------------------
+# Mask repair
+# ----------------------------------------------------------------------------
+
+@dataclass
+class MaskRepair:
+    mask: np.ndarray
+    leak_frac: float = 0.0    # fraction of rows trimmed because the mask leaked there
+    asym_frac: float = 0.0    # fraction of rows still asymmetric (not explained by a leak)
+    top_cut_px: float = 0.0   # background strip removed above the rim
+    body_hit: bool = False    # the leak reached the lower 40 % (body / base)
+
+    @property
+    def repaired(self):
+        return self.leak_frac > 0 or self.top_cut_px > 0
+
+
+def _robust_line(y, x, tol):
+    """Line x = a*y + b through the largest consistent set of rows (RANSAC, fixed seed)."""
+    rng = np.random.default_rng(0)
+    i = rng.integers(0, len(y), 400)
+    j = rng.integers(0, len(y), 400)
+    far = np.abs(y[i] - y[j]) > 0.15 * (y[-1] - y[0])   # short baselines give wild slopes
+    i, j = i[far], j[far]
+    a = (x[j] - x[i]) / (y[j] - y[i])
+    b = x[i] - a * y[i]
+    inl = np.abs(a[:, None] * y[None] + b[:, None] - x[None]) < tol
+    best = inl[np.argmax(inl.sum(axis=1))]
+    a, b = np.polyfit(y[best], x[best], 1)
+    return a, b, best
+
+
+def _rim_top_offset(gray, mask, axis_x, top, H):
+    """Rows between the mask top and the real rim edge (0 if they already agree).
+
+    Looks down the central columns for the first strong bright->dark step. It is
+    accepted only if neighbouring columns agree, as they do for a rim, and only on
+    a bright background: a rim in front of something dark has no such step, and the
+    first one found would be inside the glass.
+    """
+    g = cv2.GaussianBlur(gray, (0, 0), 2.0).astype(np.float32)
+    w_top = np.nanmedian(np.diff(np.array(_row_extents(mask))[:, top:top + max(3, int(0.05 * H))], axis=0))
+    half = 0.3 * w_top
+    a, b = max(0, top - 4), min(gray.shape[0], top + int(0.08 * H))
+    hits = []
+    for x in np.linspace(axis_x - half, axis_x + half, 41).astype(int):
+        if not 0 <= x < gray.shape[1]:
+            continue
+        step = g[a:b - 4, x] - g[a + 4:b, x]
+        if step.size and step.max() > 25:
+            k = int(np.argmax(step > 0.6 * step.max()))
+            if g[a:a + k + 1, x].min() > 100:
+                hits.append(a + 2 + k)
+    if len(hits) < 30:
+        return 0.0
+    med = np.median(hits)
+    if np.median(np.abs(hits - med)) > 0.004 * H:
+        return 0.0
+    off = float(med - top)
+    return off if off > 0.012 * H else 0.0
+
+
+def repair_mask(image_bgr, mask, min_rows=0.03) -> MaskRepair:
+    """Remove background that the YOLO mask leaked into.
+
+    A flask is a solid of revolution, so its silhouette is symmetric about its
+    axis. Screen moire or a dark object beside it can be segmented as flask; that
+    pulls an ordinary least-squares axis round, and the error then spreads to
+    every dimension. Here the axis is the line the largest consistent set of rows
+    agrees on, and where the halves disagree the mask is cut back to its mirror
+    image (a leak can only widen it). The cut is made only if the photo agrees: the
+    mirrored position must show a stronger edge than the mask's own boundary. If it
+    does not, the flask itself looks asymmetric (tilted out of the image plane, or
+    cropped); the mask is kept and `asym_frac` reports it.
+    """
+    h, w = mask.shape
+    ys, xs = np.nonzero(mask)
+    if len(ys) < 500:
+        return MaskRepair(mask)
+    c = (float(xs.mean()), float(ys.mean()))
+    evals, evecs = np.linalg.eigh(np.cov(np.vstack([xs - c[0], ys - c[1]])))
+    major = evecs[:, np.argmax(evals)]
+    rot = np.degrees(np.arctan2(major[1], major[0])) - 90.0
+    size = (int(np.ceil(np.hypot(h, w))) + 4,) * 2
+    for _ in range(6):
+        m_r, M = _rotate(mask, rot, c, size, cv2.INTER_NEAREST)
+        l, r = _row_extents(m_r)
+        rows = np.nonzero(np.isfinite(l))[0]
+        width = (r - l)[rows]
+        q = max(1, len(rows) // 4)
+        if width[:q].mean() > width[-q:].mean():      # rim (narrow end) must be on top
+            rot += 180.0
+            continue
+        tol = 0.02 * float(np.median(width)) + 2.0
+        a, b, _ = _robust_line(rows.astype(float), ((l + r) / 2)[rows], tol)
+        corr = np.degrees(np.arctan(a))
+        if abs(corr) < 0.05:
+            break
+        rot -= corr
+    else:
+        return MaskRepair(mask)                       # no stable axis: leave the mask alone
+    top, bot = rows[0], rows[-1]
+    H = bot - top
+    axis = a * rows + b
+    asym = np.abs((axis - l[rows]) - (r[rows] - axis))
+    bad = asym > 0.08 * np.median(width) + 6.0
+    # the rim and base arcs are a few rows high and always uneven: ignore them
+    inner = (rows > top + 0.03 * H) & (rows < bot - 0.03 * H)
+    frac = float(np.mean(bad & inner))
+    out = MaskRepair(mask)
+    axis_x = float(np.median(axis))
+    g_r, _ = _rotate(cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY), rot, c, size, cv2.INTER_LINEAR)
+    if frac > min_rows:
+        gx = np.abs(cv2.Sobel(cv2.GaussianBlur(g_r, (0, 0), 2.0).astype(np.float32), cv2.CV_32F, 1, 0))
+        sel = np.nonzero(bad & inner)[0]
+        reach = max(6, int(0.04 * np.median(width)))  # YOLO boundary error at this scale
+
+        def edge(y, x):
+            x = int(round(x))
+            return float(gx[y, max(0, x - reach):x + reach + 1].max(initial=0.0))
+
+        votes = []
+        for k in sel:
+            y, hl, hr = rows[k], axis[k] - l[rows[k]], r[rows[k]] - axis[k]
+            near, far = (axis[k] - hr, axis[k] - hl) if hl > hr else (axis[k] + hl, axis[k] + hr)
+            votes.append(min(hl, hr) > 0 and edge(y, near) > edge(y, far))
+        if np.mean(votes) > 0.6:
+            flip = np.array([[-1.0, 0.0, 2 * axis_x], [0.0, 1.0, 0.0]])
+            m_r = cv2.bitwise_and(m_r, cv2.warpAffine(m_r, flip, size, flags=cv2.INTER_NEAREST))
+            out.leak_frac = frac
+            out.body_hit = bool(np.mean(bad[(rows > top + 0.6 * H) & inner]) > 0.05)
+        else:
+            out.asym_frac = frac
+    on = np.nonzero(m_r.any(axis=1))[0]
+    off = _rim_top_offset(g_r, m_r, axis_x, int(on[0]), H)
+    if off:
+        m_r[:int(on[0] + off)] = 0
+        out.top_cut_px = off
+    if out.repaired:
+        back = cv2.warpAffine(m_r, cv2.invertAffineTransform(M), (w, h), flags=cv2.INTER_NEAREST)
+        back = cv2.bitwise_and(back, mask)
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(back, 8)
+        if n > 2:
+            back = np.where(labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA])), 255, 0).astype(np.uint8)
+        out.mask = back
+    return out
+
+
+# ----------------------------------------------------------------------------
 # Sub-pixel edge refinement
 # ----------------------------------------------------------------------------
 

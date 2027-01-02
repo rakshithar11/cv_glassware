@@ -95,8 +95,15 @@ def _power_at(f, P, f0, tol=0.04):
     return float(P[sel].max()) if sel.any() else 0.0
 
 
-def _metric_score(img, x0, strip_w, a, b, fpk, band=30):
-    """log((P5+P10)/P2) over strips within +-band px of the tick strip (>0 = metric)."""
+def _metric_score(img, x0, strip_w, a, b, fpk, band_mm=7.0):
+    """log((P5+P10)/P2) over strips within +-band_mm of the tick strip (>0 = metric).
+
+    The 5 and 10 mm ticks are longer than the 1 mm ticks, so they have to be
+    looked for a few millimetres to the side. The search band is therefore set in
+    mm (never below 30 px): a fixed 30 px covers 7 mm at 4.4 px/mm but only 3 mm
+    at 9.5 px/mm, which made close-up rulers look non-metric.
+    """
+    band = max(30, int(round(band_mm / fpk)))  # 1/fpk = px per mm
     p2 = p5 = p10 = 0.0
     W = img.shape[1]
     for xo in range(max(0, x0 - band), min(W - 6, x0 + band), 4):
@@ -175,7 +182,7 @@ def _scan(gray, excl, strip_w, seg_len, min_snr):
 def estimate_ruler_scale(image_bgr, exclude_mask=None, strip_w=10, seg_len=160,
                          min_snr=25.0, min_len_mm=35.0, top_k=40,
                          max_resid_pct=1.0, max_trend_pct=20.0, min_metric=1.2,
-                         min_tick_rms=5.0):
+                         min_tick_rms=5.0, strong_tick_rms=20.0):
     """Return a RulerScale or None if no trustworthy metric ruler is found.
 
     Quality gates (all must pass): metric tick structure score >= min_metric,
@@ -183,6 +190,9 @@ def estimate_ruler_scale(image_bgr, exclude_mask=None, strip_w=10, seg_len=160,
     |dp/p| <= max_trend_pct per 100 mm (larger values were only ever produced
     by false detections on the reference set), and tick contrast RMS >=
     min_tick_rms grey levels (real ticks measured 7.8-27; screen moire 0.7-3.5).
+    A strip whose period also occurs in the other orientation anywhere in the photo
+    is rejected as a texture, unless its ticks exceed strong_tick_rms (close-up
+    rulers measure 27-47, moire and other false locks at most 11).
     """
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
     h, w = gray.shape
@@ -191,13 +201,23 @@ def estimate_ruler_scale(image_bgr, exclude_mask=None, strip_w=10, seg_len=160,
 
     cands = _scan(gray, excl, strip_w, seg_len, min_snr)
 
-    # Periods found in both orientations = 2-D texture (screen grid / moire)
-    pv = np.array([1 / c[4] for c in cands if c[1] == "vertical"])
-    ph = np.array([1 / c[4] for c in cands if c[1] == "horizontal"])
+    # Periods found in both orientations = 2-D texture (screen grid / moire).
+    # Rows: period, start along the strip's own axis, strip position across it.
+    pv = np.array([(1 / c[4], c[3], c[2]) for c in cands if c[1] == "vertical"]).reshape(-1, 3)
+    ph = np.array([(1 / c[4], c[3], c[2]) for c in cands if c[1] == "horizontal"]).reshape(-1, 3)
 
-    def is_grid(p, orient):
+    def is_grid(p, orient, x0, y0, tick_rms):
         other = ph if orient == "vertical" else pv
-        return np.sum(np.abs(other / p - 1) < 0.015) >= 3
+        same = np.abs(other[:, 0] / p - 1) < 0.015
+        if same.sum() < 3:
+            return False
+        if tick_rms < strong_tick_rms:
+            return True
+        # Printed ticks this strong are never moire, and a screen behind the flask can
+        # match their period by chance: count only texture at the strip itself.
+        centred = np.abs(other[:, 1] + seg_len / 2 - (x0 + strip_w / 2)) <= 0.4 * seg_len
+        alongside = (other[:, 2] >= y0 - strip_w) & (other[:, 2] <= y0 + seg_len)
+        return np.sum(same & centred & alongside) >= 3
 
     best = None
     tried = set()
@@ -208,9 +228,10 @@ def estimate_ruler_scale(image_bgr, exclude_mask=None, strip_w=10, seg_len=160,
         tried.add(key)
         if len(tried) > top_k:
             break
-        if is_grid(1 / fpk, orient):
-            continue
         img = gray if orient == "vertical" else gray.T
+        seg = _highpass(img[y0:y0 + seg_len, x0:x0 + strip_w].mean(axis=1))
+        if is_grid(1 / fpk, orient, x0, y0, seg.std()):
+            continue
         ex = excl if orient == "vertical" else excl.T
         prof = img[:, x0:x0 + strip_w].mean(axis=1)
         exs = ex[:, x0:x0 + strip_w].max(axis=1) > 0
